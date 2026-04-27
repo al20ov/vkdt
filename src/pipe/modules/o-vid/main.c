@@ -116,16 +116,17 @@ add_stream(
   switch ((*codec)->type)
   {
     case AVMEDIA_TYPE_AUDIO:
-    { // ffmpeg 7 way of doing things:
+    {
+      c->bit_rate    = 64000;
+      c->sample_rate = 48000;
+#if LIBAVCODEC_VERSION_MAJOR >= 61
+      // ffmpeg 7 way of doing things:
       enum AVSampleFormat *sample_fmts = 0;
       avcodec_get_supported_config(
           c, *codec,
           AV_CODEC_CONFIG_SAMPLE_FORMAT,
           0, (const void**)&sample_fmts, 0);
       c->sample_fmt = sample_fmts && (sample_fmts[0] != AV_SAMPLE_FMT_NONE) ? sample_fmts[0] : AV_SAMPLE_FMT_S16;
-      // c->sample_fmt  = AV_SAMPLE_FMT_S16;
-      c->bit_rate    = 64000;
-      c->sample_rate = 48000;
       int *sample_rates = 0;
       avcodec_get_supported_config(
           c, *codec,
@@ -133,6 +134,14 @@ add_stream(
           0, (const void**)&sample_rates, 0);
       for(int i=0; sample_rates&&sample_rates[i]; i++)
         if (sample_rates[i] == 48000) c->sample_rate = 48000;
+#else
+      // ffmpeg 6 fallback: use codec descriptor arrays directly
+      c->sample_fmt = (*codec)->sample_fmts && ((*codec)->sample_fmts[0] != AV_SAMPLE_FMT_NONE)
+                      ? (*codec)->sample_fmts[0] : AV_SAMPLE_FMT_S16;
+      if((*codec)->supported_samplerates)
+        for(int i=0; (*codec)->supported_samplerates[i]; i++)
+          if ((*codec)->supported_samplerates[i] == 48000) c->sample_rate = 48000;
+#endif
       // AVChannelLayout *ch_layouts;
       // avcodec_get_supported_config(
       //     c, *codec,
